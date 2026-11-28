@@ -1,0 +1,374 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/client"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id             String         @id @default(cuid())
+  name           String
+  email          String         @unique
+  password       String
+  role           String         @default("USER") // USER | ADMIN | SUB_ADMIN
+  permissions    String         @default("[]")   // JSON array for SUB_ADMIN
+  credentialKey  String?        @unique          // unique login key for sub-admins
+  avatarUrl      String         @default("")
+  bio            String         @default("")
+  lastLoginAt    DateTime?
+  totalLoginTime Int            @default(0) // minutes
+  createdAt      DateTime       @default(now())
+  orders         Order[]
+  refreshTokens  RefreshToken[]
+  downloadTokens DownloadToken[]
+  reviews        Review[]
+  productAccess  UserProductAccess[]
+
+  @@index([email])
+  @@index([role])
+}
+
+model Product {
+  id              String          @id @default(cuid())
+  title           String
+  description     String
+  longDescription String          @default("")
+  price           Float
+  imageUrl        String
+  fileUrl         String          @default("") // actual download file
+  rating          Float           @default(0)
+  reviewCount     Int             @default(0)
+  category        String
+  features        String          @default("[]")
+  lastUpdated     String          @default("")
+  format          String          @default("")
+  oldPrice        Float?                         // original price before discount
+  downloadLimit   Int             @default(5)   // max downloads per purchase
+  isPublished     Boolean         @default(true)
+  isTrending      Boolean         @default(false)
+  displayOrder    Int             @default(0)
+  isTopSelling    Boolean         @default(false)
+  isBundle        Boolean         @default(false)
+  youtubeUrl      String          @default("")
+  slug            String          @default("")
+  authorId        String          @default("")
+  authorName      String          @default("")
+  cartCount       Int             @default(0)
+  createdAt       DateTime        @default(now())
+  orderItems      OrderItem[]
+  downloadTokens  DownloadToken[]
+  reviews         Review[]
+  bundleItems     BundleItem[]
+  flashSaleItems  FlashSaleItem[]
+  accessGrants    UserProductAccess[]
+
+  @@index([category])
+  @@index([isPublished])
+  @@index([createdAt])
+  @@index([slug])
+  @@index([displayOrder])
+  @@index([isTrending])
+}
+
+model Order {
+  id                    String      @id @default(cuid())
+  userId                String
+  total                 Float
+  status                String      @default("PENDING") // PENDING | COMPLETED | REFUNDED | CANCELLED
+  epsTransactionId      String      @default("")
+  epsMerchantTxId       String      @default("")
+  createdAt             DateTime    @default(now())
+  user                  User        @relation(fields: [userId], references: [id])
+  items                 OrderItem[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id             String          @id @default(cuid())
+  orderId        String
+  productId      String
+  price          Float
+  downloadCount  Int             @default(0)
+  order          Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product        Product         @relation(fields: [productId], references: [id])
+  downloadTokens DownloadToken[]
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@index([userId])
+}
+
+model DownloadToken {
+  id          String     @id @default(cuid())
+  token       String     @unique @default(cuid())
+  userId      String
+  productId   String
+  orderItemId String?
+  usedCount   Int        @default(0)
+  maxUses     Int        @default(5)
+  expiresAt   DateTime
+  createdAt   DateTime   @default(now())
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product     Product    @relation(fields: [productId], references: [id])
+  orderItem   OrderItem? @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@index([userId])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  productId String
+  userId    String
+  rating    Int      // 1-5
+  comment   String
+  guestName String?  // for admin-imported reviews
+  status    String   @default("pending") // pending | approved | rejected
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@index([userId])
+  @@index([status])
+}
+
+model Analytics {
+  id        String   @id @default(cuid())
+  date      String   // YYYY-MM-DD
+  ip        String
+  path      String
+  device    String   @default("unknown") // desktop | mobile | tablet
+  browser   String   @default("")
+  country   String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([date])
+  @@index([ip])
+  @@index([path])
+}
+
+model Category {
+  id          String     @id @default(cuid())
+  name        String     @unique
+  slug        String     @unique
+  imageUrl    String     @default("")
+  parentId    String?
+  parent      Category?  @relation("SubCategories", fields: [parentId], references: [id], onDelete: SetNull)
+  children    Category[] @relation("SubCategories")
+  createdAt   DateTime   @default(now())
+
+  @@index([parentId])
+  @@index([slug])
+}
+
+model Bundle {
+  id            String       @id @default(cuid())
+  name          String
+  slug          String       @unique
+  description   String       @default("")
+  imageUrl      String       @default("")
+  discount      Float        @default(0) // percentage discount e.g. 40 = 40%
+  isActive      Boolean      @default(true)
+  isDailyTimer  Boolean      @default(false)
+  createdAt     DateTime     @default(now())
+  items         BundleItem[]
+
+  @@index([slug])
+  @@index([isActive])
+}
+
+model BundleItem {
+  id        String  @id @default(cuid())
+  bundleId  String
+  productId String
+  bundle    Bundle  @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([bundleId, productId])
+  @@index([bundleId])
+  @@index([productId])
+}
+
+model UpsellRule {
+  id              String   @id @default(cuid())
+  sourceProductId String
+  targetProductId String
+  type            String   // RELATED | FREQUENTLY_BOUGHT | UPGRADE | POST_PURCHASE
+  priority        Int      @default(0)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+
+  @@unique([sourceProductId, targetProductId, type])
+  @@index([sourceProductId])
+  @@index([type])
+}
+
+model Coupon {
+  id        String        @id @default(cuid())
+  title     String
+  code      String        @unique
+  discount  String
+  message   String
+  isActive  Boolean       @default(true)
+  priority  Int           @default(0)
+  maxUses   Int           @default(0) // 0 = unlimited
+  startDate DateTime      @default(now())
+  endDate   DateTime?
+  emoji     String        @default("🔥")
+  barColor  String        @default("#DC2626")
+  textColor String        @default("#FFFFFF")
+  showTimer Boolean       @default(true)
+  speedDesktop Int        @default(47)
+  speedMobile  Int        @default(70)
+  createdAt DateTime      @default(now())
+  usages    CouponUsage[]
+
+  @@index([isActive])
+  @@index([priority])
+}
+
+model CouponUsage {
+  id        String   @id @default(cuid())
+  couponId  String
+  userId    String
+  orderId   String   @default("")
+  usedAt    DateTime @default(now())
+  coupon    Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
+
+  @@unique([couponId, userId])
+  @@index([couponId])
+  @@index([userId])
+}
+
+model Settings {
+  id                String  @id @default("singleton")
+  siteName          String  @default("CrackncodePremium")
+  tagline           String  @default("Digital Solutions at Your Fingertips")
+  seoDescription    String  @default("")
+  logoUrl           String  @default("")
+  faviconUrl        String  @default("")
+  heroBannerUrl     String  @default("")
+  bannerImages      String  @default("[]") // JSON array of {url, link, alt}
+  facebookPixelId   String  @default("")
+  tiktokPixelId     String  @default("")
+  googleAnalyticsId String  @default("")
+  tawktoScriptUrl   String  @default("")
+  socialTwitter     String  @default("")
+  socialFacebook    String  @default("")
+  socialInstagram   String  @default("")
+  maintenanceMode   Boolean @default(false)
+  footerText        String  @default("")
+  footerLogoUrl     String  @default("")
+  footerDescription String  @default("")
+  logoShowcase      String  @default("{}")
+  whatsappNumber    String  @default("")
+  youtubeChannel    String  @default("")
+}
+
+model FlashSale {
+  id                 String          @id @default(cuid())
+  title              String
+  discountPercentage Float           @default(0)
+  isDaily            Boolean         @default(true)
+  startTime          DateTime?
+  endTime            DateTime?
+  isActive           Boolean         @default(true)
+  animation          String          @default("fade")
+  animationSpeed     String          @default("normal")
+  createdAt          DateTime        @default(now())
+  items              FlashSaleItem[]
+
+  @@index([isActive])
+}
+
+model FlashSaleItem {
+  id          String    @id @default(cuid())
+  flashSaleId String
+  productId   String
+  flashSale   FlashSale @relation(fields: [flashSaleId], references: [id], onDelete: Cascade)
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([flashSaleId, productId])
+  @@index([flashSaleId])
+  @@index([productId])
+}
+
+model LandingPage {
+  id          String   @id @default(cuid())
+  title       String
+  slug        String   @unique
+  productId   String?
+  sections    String   @default("[]") // JSON array of sections
+  isPublished Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([slug])
+  @@index([isPublished])
+}
+
+model PasswordReset {
+  id        String   @id @default(cuid())
+  email     String
+  token     String   @unique
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([token])
+  @@index([email])
+}
+
+model BannedIp {
+  id        String   @id @default(cuid())
+  ip        String   @unique
+  reason    String   @default("")
+  bannedAt  DateTime @default(now())
+
+  @@index([ip])
+}
+
+model UserProductAccess {
+  id        String   @id @default(cuid())
+  userId    String
+  productId String
+  grantedAt DateTime @default(now())
+  grantedBy String   @default("")
+  note      String   @default("")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@index([userId])
+  @@index([productId])
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String
+  action    String   // upload, edit, delete, login
+  metadata  String   @default("{}") // JSON
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}
